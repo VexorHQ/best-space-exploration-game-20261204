@@ -489,10 +489,13 @@ export class Game {
       this.input.thrust = true;
       this._stepFixed(30); // half a second of burn: trail + glow settle
       this.input.thrust = false;
-      // Frame the shot: look ahead toward the Giant so the Salt Flats
-      // portrait is not sitting under the HUD panels.
-      this.cam.x = this.ship.x + 120;
-      this.cam.y = this.ship.y - 40;
+      // Frame the shot (v7): pull the camera back-left so the Salt Flats
+      // portrait sits fully in frame upper-left, the Giant stays the hero
+      // upper-right, and the ship reads bigger (shot-only scale 1.15, the
+      // gameplay ship is unchanged). Two places in the cover, not one.
+      this.shipScale = 1.15;
+      this.cam.x = 1500;
+      this.cam.y = 660;
     } else if (shot === 'scan') {
       // Mid-scan at the Choir Stones: pulse expanding, banner up, 4 log entries.
       // Storm clock at T-01:00 (119 s into the three-minute storm).
@@ -519,18 +522,21 @@ export class Game {
       this.pulses.push({ x: this.ship.x, y: this.ship.y, start: this.time - 0.3 });
       this.discoveryRings.push({ x: byId('choir').x, y: byId('choir').y, radius: byId('choir').radius, start: this.time - 0.12 });
       this.log.showBanner('Choir Stones charted', '+30 data · 4 of 7 sites', this.time);
-      // Frame the shot: look left so Vesper's portrait sits fully in frame
-      // (it was clipped at the left edge), the Choir Stones stay clear of
-      // the log panel, and the ship reads bigger (shot-only scale, the
-      // gameplay ship is unchanged). v3: base ship drawn 1.25x larger, so
-      // the shot scale drops 1.8 -> 1.5 to keep the same framing as v2.
-      // v5: the base ship is now drawn 1.35x in render.js (v4: 1x), so
-      // the shot scale drops 1.5 -> 1.1 to keep the same total framing
+      // Frame the shot (v7): look up so the Choir Stones portrait sits
+      // fully in frame bottom-right, clear of the log panel, Vesper stays
+      // in frame at the left edge, and the ship reads bigger in the
+      // middle with its pulse rings around it. v3: base ship drawn 1.25x
+      // larger, so the shot scale drops 1.8 -> 1.5 to keep the same framing
+      // as v2. v5: the base ship is now drawn 1.35x in render.js (v4: 1x),
+      // so the shot scale drops 1.5 -> 1.1 to keep the same total framing
       // as v4 (1.5 vs 1.1 * 1.35 = 1.485).
       this.shipScale = 1.1;
-      this.cam.x = this.ship.x - 80;
-      this.cam.y = this.ship.y;
       this._stepFixed(6); // 0.1 s: pulse mid-expansion, banner still up
+      // Camera is set AFTER the steps: update() pulls the camera toward
+      // the ship each tick (camOf), so an absolute framing set before the
+      // steps would drift ~22 px toward the ship before the render.
+      this.cam.x = 1800;
+      this.cam.y = 1120;
     } else if (shot === 'refuel') {
       // Siphoning at the Ashen Giant, fuel 71 and rising, 3 log entries.
       // Storm clock at T-01:30 (89 s into the three-minute storm).
@@ -588,7 +594,14 @@ export class Game {
       this.cam.y = this.ship.y;
       this._stepFixed(6);
       // All seven are charted, so the first fixed step already called win();
-      // the overlay and stats are up. Nothing more to do here.
+      // the overlay and stats are up. Frame the shot (v7): look up so the
+      // Beacon and the ship sit fully visible lower-centre, clear of the
+      // win card and the log panel, with the beam rising behind the card's
+      // right edge — the v6 framing left the Beacon crowded against the
+      // card and the bottom-centre empty.
+      this.cam.x = 2440;
+      this.cam.y = 1300;
+      // Nothing more to do here.
       this.log.renderLog();
     } else {
       throw new Error(`unknown shot: ${shot}`);
