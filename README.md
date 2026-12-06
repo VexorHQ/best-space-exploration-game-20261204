@@ -7,6 +7,10 @@
 A small survey ship, SSV Lentera of the Meridian Cartographic Society, has three minutes to chart seven sites in the Ember Reaches before a solar storm arrives.
 Fuel is the only resource that matters: thrust burns it, scans cost it, and the
 only way back is to siphon it from a gas giant or drill it from an ice moon.
+The storm is a front that crosses the sector from west to east; flying behind
+it drains the hull and shoves the ship east, so every route is priced in fuel
+and in distance from the front. The objective line names the next site, its
+data value, the estimated fuel to reach it, and how far behind the storm is.
 
 ## How to play
 
@@ -30,8 +34,8 @@ are charted. Charting the Vesper also reveals a dropped fuel tank (+25, one
 pickup). Between the inner and outer sites lies the Shatter, an asteroid belt:
 a hit costs 10 hull.
 
-Win by charting all seven before the storm timer runs out. Lose if the storm
-arrives, the hull gives out, or the tanks run dry while the ship drifts.
+Win by charting all seven before the front crosses the sector. Lose if the
+timer runs out, the hull gives out, or the tanks run dry while the ship drifts.
 
 ## Notes
 

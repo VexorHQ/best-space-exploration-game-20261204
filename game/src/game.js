@@ -4,7 +4,7 @@
 // live here. Everything random comes from the seeded rng; the loop runs on
 // a fixed dt in shot mode so screenshots are byte-identical.
 
-import { WORLD, TIMER_START, SHIP, SCAN, HARVEST, ASTEROID_HIT, FUEL_MAX, HULL_MAX, DRIFT_LOSE_SECONDS, DRIFT_SPEED, LOG_COPY } from './config.js';
+import { WORLD, TIMER_START, SHIP, SCAN, HARVEST, STORM, ASTEROID_HIT, FUEL_MAX, HULL_MAX, DRIFT_LOSE_SECONDS, DRIFT_SPEED, LOG_COPY } from './config.js';
 import { buildWorld, revealedSites } from './world.js';
 import { createShip, updateShip, shipSpeed, clampFuel } from './ship.js';
 import { createInput } from './input.js';
@@ -40,6 +40,7 @@ export class Game {
     this.harvestTarget = null;
     this.siphonFlecks = []; // {x, y} flowing to the ship while harvesting
     this.driftSeconds = 0;
+    this.inStorm = false;
     this.shake = 0; // screen shake magnitude, decays
     this.cam = { x: this.ship.x, y: this.ship.y };
     this.loseReason = null;
@@ -61,18 +62,41 @@ export class Game {
     return this.world.sites.filter((s) => s.charted).length;
   }
 
-  nextObjective() {
+  stormFrontX() {
+    const t = Math.max(0, Math.min(1, this.elapsed / TIMER_START));
+    return STORM.startX + (STORM.endX - STORM.startX) * t;
+  }
+
+  routeTarget() {
+    const cache = this.world.cache;
+    if (cache.revealed && !cache.taken && this.fuel < 45) {
+      return { x: cache.x, y: cache.y, name: "Vesper's tank", cache: true };
+    }
     const charted = this.chartedCount();
     const open = revealedSites(this.world, charted).filter((s) => !s.charted);
-    if (open.length === 0) return 'Sector charted. Head home.';
-    // Nearest uncharted revealed site.
+    if (open.length === 0) return null;
     let best = open[0];
     let bestD = Infinity;
     for (const s of open) {
       const d = Math.hypot(s.x - this.ship.x, s.y - this.ship.y);
       if (d < bestD) { bestD = d; best = s; }
     }
-    return `Next: reach ${best.name}`;
+    return best;
+  }
+
+  routeEstimateText(target) {
+    const d = Math.hypot(target.x - this.ship.x, target.y - this.ship.y);
+    const fuel = Math.ceil(d * 0.012) + (target.cache ? 0 : SCAN.cost);
+    const gap = Math.round(this.ship.x - this.stormFrontX());
+    const storm = gap < 0 ? 'inside storm' : `storm ${gap}px behind`;
+    return `≈${fuel} fuel · ${storm}`;
+  }
+
+  nextObjective() {
+    const target = this.routeTarget();
+    if (!target) return 'Sector charted. Head home.';
+    const action = target.cache ? `Recover ${target.name} (+${HARVEST.cacheFuel})` : `Next: ${target.name} (+${target.data} data)`;
+    return `${action} · ${this.routeEstimateText(target)}`;
   }
 
   // --- starting ---------------------------------------------------------
@@ -140,7 +164,7 @@ export class Game {
       data: this.data,
       timeLeft: this.timeLeft,
       elapsed: this.elapsed,
-      objective: this.state === 'playing' ? this.nextObjective() : 'SSV Lentera — Meridian Cartographic Society',
+      objective: this.state === 'playing' ? this.nextObjective() : 'SSV Lentera, Meridian Cartographic Society',
       harvesting: this.harvesting === 'gas' ? 'Siphoning the Giant — tanks filling'
         : this.harvesting === 'ice' ? 'Drilling the flats — tanks filling' : null,
       navEstimate: this.navMarker ? this.navEstimateText() : null,
@@ -251,6 +275,20 @@ export class Game {
       this.cam.x += (this.rng() - 0.5) * this.shake;
       this.cam.y += (this.rng() - 0.5) * this.shake;
     }
+
+    // Behind the storm front the hull takes damage and the wind shoves
+    // Lentera east. The log line fires once per entry into the front.
+    const behindStorm = this.ship.x < this.stormFrontX();
+    if (behindStorm) {
+      this.hull = Math.max(0, this.hull - STORM.hullDrain * dt);
+      this.ship.vx += STORM.pushAccel * dt;
+      this.shake = Math.max(this.shake, 3);
+      if (!this.inStorm) {
+        this.log.addLog(this.elapsed, 'Storm front on the hull. Lentera is being pushed east — fly out of it.');
+        this.audio.alarm(30);
+      }
+    }
+    this.inStorm = behindStorm;
 
     // Scan.
     if (this.scanCooldown > 0) this.scanCooldown -= dt;
@@ -599,8 +637,11 @@ export class Game {
       // win card and the log panel, with the beam rising behind the card's
       // right edge — the v6 framing left the Beacon crowded against the
       // card and the bottom-centre empty.
-      this.cam.x = 2440;
-      this.cam.y = 1300;
+      // Iteration 3: shift the frame west so the Beacon and ship sit
+      // right of centre and fill the empty right side of the end frame,
+      // clear of the win card on the left and the log at bottom right.
+      this.cam.x = 2350;
+      this.cam.y = 1280;
       // Nothing more to do here.
       this.log.renderLog();
     } else {

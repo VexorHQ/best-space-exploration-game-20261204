@@ -363,7 +363,23 @@ export class Renderer {
     const nebX = -cam.x * 0.9 + viewW / 2 + Math.sin(time * 0.02) * 12;
     const nebY = -cam.y * 0.9 + viewH / 2 + Math.cos(time * 0.017) * 10;
     ctx.globalAlpha = 1;
-    ctx.drawImage(world.nebula, nebX, nebY);
+    // Iteration 4: mirror-tile the sky past the sector edge. The camera
+    // may look beyond the world rectangle (the Beacon sits near the
+    // east edge); a single blit left a bare-ink strip there. Mirrored
+    // neighbours keep the clouds continuous with no seam and no rng,
+    // so shot mode stays byte-identical between runs.
+    for (let tx = -1; tx <= 1; tx++) {
+      for (let ty = -1; ty <= 1; ty++) {
+        const x = nebX + tx * WORLD.w;
+        const y = nebY + ty * WORLD.h;
+        if (x + WORLD.w < 0 || x > viewW || y + WORLD.h < 0 || y > viewH) continue;
+        ctx.save();
+        ctx.translate(x + (tx % 2 !== 0 ? WORLD.w : 0), y + (ty % 2 !== 0 ? WORLD.h : 0));
+        ctx.scale(tx % 2 !== 0 ? -1 : 1, ty % 2 !== 0 ? -1 : 1);
+        ctx.drawImage(world.nebula, 0, 0);
+        ctx.restore();
+      }
+    }
     ctx.globalAlpha = 1;
 
     // Stars, three parallax layers, gentle twinkle from game time.
@@ -401,6 +417,29 @@ export class Renderer {
       return p.x > -pad && p.x < viewW + pad && p.y > -pad && p.y < viewH + pad;
     };
 
+    this.drawStormFront(game);
+
+    // Iteration 3: the surveyed journey in the world itself, charted
+    // sites joined in config order. It turns the minimap trail into
+    // visible route evidence and fills the end frame's empty sky.
+    const journey = world.sites.filter((s) => s.charted);
+    if (journey.length > 1) {
+      ctx.save();
+      ctx.strokeStyle = 'rgba(10,14,26,0.55)';
+      ctx.lineWidth = 5;
+      ctx.setLineDash([2, 10]);
+      ctx.beginPath();
+      journey.forEach((s, i) => {
+        const p = this.toScreen(s.x, s.y, cam);
+        if (i === 0) ctx.moveTo(p.x, p.y); else ctx.lineTo(p.x, p.y);
+      });
+      ctx.stroke();
+      ctx.strokeStyle = 'rgba(94,234,212,0.55)';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+      ctx.restore();
+    }
+
     // Site portraits.
     // Sites whose portrait centre sits behind an opaque HUD panel are
     // not drawn at all: the panel already hides the portrait, and
@@ -412,6 +451,7 @@ export class Renderer {
       (p.x < 280 && p.y < 195) || // top-left instruments
       (p.x > 1035 && p.y < 220) || // minimap + nav estimate
       (p.x > 880 && p.y > 385); // ship's log (tallest, 5 entries)
+    const siteLabels = [];
     for (const site of world.sites) {
       if (!site.revealed && !site.charted) continue;
       if (!inView(site.x, site.y, site.radius + 90)) continue;
@@ -430,6 +470,7 @@ export class Renderer {
       }
       const size = site.portrait.width;
       ctx.drawImage(site.portrait, p.x - size / 2, p.y - size / 2);
+      this.drawSiteLandmark(site, p);
       // Charted sites get a teal ring; uncharted revealed ones wear
       // their own accent colour, not generic amber.
       ctx.strokeStyle = site.charted ? PALETTE.teal : SITE_ACCENT[site.kind];
@@ -441,15 +482,12 @@ export class Renderer {
       ctx.stroke();
       ctx.setLineDash([]);
       ctx.globalAlpha = 1;
-      // Name label under the site, in the site's own colour.
-      ctx.font = '12px system-ui, sans-serif';
-      ctx.textAlign = 'center';
-      ctx.fillStyle = site.charted ? PALETTE.teal : SITE_ACCENT[site.kind];
-      ctx.fillText(site.name, p.x, p.y + site.radius + 26);
-      if (site.charted) {
-        ctx.fillStyle = PALETTE.teal;
-        ctx.font = '11px system-ui, sans-serif';
-        ctx.fillText('charted', p.x, p.y + site.radius + 42);
+      // Name label under the site, in the site's own colour, on a
+      // dark pill so the ship, route line or nebula cannot swallow
+      // it. Skipped when the label itself would fall off-frame.
+      const labelY = p.y + site.radius + 26;
+      if (labelY > 24 && labelY < viewH - 30 && p.x > 50 && p.x < viewW - 50) {
+        siteLabels.push({ site, x: p.x, y: labelY });
       }
     }
 
@@ -480,15 +518,15 @@ export class Renderer {
       ctx.globalAlpha = 0.5 + 0.3 * pulse;
       ctx.lineWidth = 2;
       ctx.beginPath();
-      ctx.arc(p.x, p.y, 16 + pulse * 3, 0, TAU);
+      ctx.arc(p.x, p.y, 20 + pulse * 3, 0, TAU);
       ctx.stroke();
       ctx.globalAlpha = 1;
       ctx.fillStyle = PALETTE.amber;
-      ctx.fillRect(p.x - 8, p.y - 5, 16, 10);
+      ctx.fillRect(p.x - 13, p.y - 8, 26, 16);
       ctx.fillStyle = PALETTE.ink;
-      ctx.font = 'bold 9px ui-monospace, monospace';
+      ctx.font = 'bold 11px ui-monospace, monospace';
       ctx.textAlign = 'center';
-      ctx.fillText(`+${HARVEST.cacheFuel}`, p.x, p.y + 3);
+      ctx.fillText(`+${HARVEST.cacheFuel}`, p.x, p.y + 4);
     }
 
     // Asteroids of the Shatter. v3: pre-rendered shaded sprites (radial
@@ -525,6 +563,8 @@ export class Renderer {
       ctx.lineWidth = 1;
       ctx.stroke();
     }
+
+    this.drawRoute(game);
 
     // Nav marker: crosshair + dotted line from the ship.
     if (game.navMarker) {
@@ -694,9 +734,324 @@ export class Renderer {
     ctx.drawImage(this.shipSprite, -36, -27, 72, 54);
     ctx.restore();
 
+    // Site labels last, above ship and route, so a name/reward is
+    // never swallowed by the hero sprite in a still frame.
+    for (const { site, x, y } of siteLabels) {
+      const sub = site.charted ? 'charted' : `+${site.data} data`;
+      ctx.font = '12px system-ui, sans-serif';
+      const w = Math.max(ctx.measureText(site.name).width, ctx.measureText(sub).width) + 16;
+      ctx.fillStyle = 'rgba(10,14,26,0.78)';
+      ctx.beginPath();
+      ctx.roundRect(x - w / 2, y - 14, w, 36, 6);
+      ctx.fill();
+      ctx.textAlign = 'center';
+      ctx.fillStyle = site.charted ? PALETTE.teal : SITE_ACCENT[site.kind];
+      ctx.fillText(site.name, x, y);
+      ctx.font = '11px system-ui, sans-serif';
+      ctx.fillText(sub, x, y + 16);
+    }
+
     // Screen shake after a collision: applied by translating the whole
     // frame, decayed in game.js. (Shake offset is baked into cam.)
     this.drawMinimap(game);
+  }
+
+  // Iteration 3: a physical landmark per site kind, drawn over the
+  // portrait and breaking past the scan ring, so a small site reads as
+  // a place with a silhouette instead of a coloured token. Purely
+  // visual and a pure function of site kind/radius: no rng, no clock,
+  // so shot mode stays byte-identical and gameplay is untouched.
+  drawSiteLandmark(site, p) {
+    const { ctx } = this;
+    const r = site.radius;
+    const accent = SITE_ACCENT[site.kind];
+    ctx.save();
+    ctx.translate(p.x, p.y);
+    ctx.lineJoin = 'round';
+    const dark = 'rgba(10,14,26,0.72)';
+    if (site.kind === 'rock') {
+      // Basalt columns rising from the lower limb.
+      for (const [dx, h, w] of [[-0.52, 0.62, 0.20], [-0.18, 0.92, 0.24], [0.22, 0.74, 0.20], [0.55, 0.48, 0.16]]) {
+        ctx.fillStyle = '#3A2418';
+        ctx.strokeStyle = accent;
+        ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        ctx.rect(dx * r - (w * r) / 2, r * 0.72 - h * r, w * r, h * r);
+        ctx.fill();
+        ctx.stroke();
+      }
+    } else if (site.kind === 'ice') {
+      // Salt/ice shards leaning off the upper limb.
+      for (const [dx, h, lean] of [[-0.55, 0.85, -0.22], [-0.12, 1.25, 0.05], [0.34, 0.95, 0.28], [0.68, 0.55, 0.42]]) {
+        ctx.fillStyle = 'rgba(190,242,255,0.88)';
+        ctx.strokeStyle = accent;
+        ctx.lineWidth = 1.3;
+        ctx.beginPath();
+        ctx.moveTo(dx * r - r * 0.16, r * 0.35);
+        ctx.lineTo(dx * r + lean * r, r * 0.35 - h * r);
+        ctx.lineTo(dx * r + r * 0.16, r * 0.35);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+      }
+    } else if (site.kind === 'station') {
+      // Docking arms with lit tips, wider than the hull disc.
+      ctx.strokeStyle = '#E8EDF7';
+      ctx.lineWidth = Math.max(3, r * 0.11);
+      for (const s of [-1, 1]) {
+        ctx.beginPath();
+        ctx.moveTo(s * r * 0.35, -r * 0.18);
+        ctx.lineTo(s * r * 1.38, -r * 0.52);
+        ctx.moveTo(s * r * 0.35, r * 0.30);
+        ctx.lineTo(s * r * 1.24, r * 0.62);
+        ctx.stroke();
+        ctx.fillStyle = accent;
+        for (const [tx, ty] of [[1.38, -0.52], [1.24, 0.62]]) {
+          ctx.beginPath();
+          ctx.arc(s * tx * r, ty * r, Math.max(3, r * 0.11), 0, TAU);
+          ctx.fill();
+        }
+      }
+    } else if (site.kind === 'monument') {
+      // Choir pillars in an arc, tallest at the centre.
+      for (const [dx, h] of [[-0.78, 0.72], [-0.40, 1.12], [0, 1.42], [0.40, 1.12], [0.78, 0.72]]) {
+        ctx.fillStyle = '#2A1838';
+        ctx.strokeStyle = accent;
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.moveTo(dx * r - r * 0.11, r * 0.62);
+        ctx.lineTo(dx * r - r * 0.07, r * 0.62 - h * r);
+        ctx.lineTo(dx * r + r * 0.07, r * 0.62 - h * r);
+        ctx.lineTo(dx * r + r * 0.11, r * 0.62);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+      }
+    } else if (site.kind === 'ocean') {
+      // Green shoreline island plus wave arcs on the water.
+      ctx.fillStyle = '#3E7A34';
+      ctx.strokeStyle = accent;
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.ellipse(-r * 0.18, -r * 0.28, r * 0.52, r * 0.30, -0.35, 0, TAU);
+      ctx.fill();
+      ctx.stroke();
+      ctx.strokeStyle = 'rgba(232,255,240,0.85)';
+      ctx.lineWidth = 2;
+      for (const [wy, ww] of [[0.18, 0.62], [0.48, 0.46], [0.74, 0.30]]) {
+        ctx.beginPath();
+        ctx.arc(0, wy * r, ww * r, Math.PI * 0.15, Math.PI * 0.85);
+        ctx.stroke();
+      }
+    } else if (site.kind === 'beacon') {
+      // A lit tower with a vertical beam past the ring.
+      const beam = ctx.createLinearGradient(0, -r * 2.1, 0, r * 0.4);
+      beam.addColorStop(0, 'rgba(255,210,74,0)');
+      beam.addColorStop(1, 'rgba(255,210,74,0.55)');
+      ctx.fillStyle = beam;
+      ctx.beginPath();
+      ctx.moveTo(-r * 0.16, r * 0.3);
+      ctx.lineTo(0, -r * 2.1);
+      ctx.lineTo(r * 0.16, r * 0.3);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = '#3A2E14';
+      ctx.strokeStyle = accent;
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.moveTo(-r * 0.30, r * 0.78);
+      ctx.lineTo(-r * 0.13, -r * 0.55);
+      ctx.lineTo(r * 0.13, -r * 0.55);
+      ctx.lineTo(r * 0.30, r * 0.78);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#FFF3C4';
+      ctx.beginPath();
+      ctx.arc(0, -r * 0.62, r * 0.17, 0, TAU);
+      ctx.fill();
+    }
+    // Charted sites carry four survey ticks on the ring: the chart
+    // itself, visible at contact-sheet size.
+    if (site.charted) {
+      ctx.strokeStyle = dark;
+      ctx.lineWidth = 5;
+      for (let k = 0; k < 4; k++) {
+        const a = k * Math.PI / 2 + Math.PI / 4;
+        ctx.beginPath();
+        ctx.moveTo(Math.cos(a) * (r + 4), Math.sin(a) * (r + 4));
+        ctx.lineTo(Math.cos(a) * (r + 16), Math.sin(a) * (r + 16));
+        ctx.stroke();
+      }
+      ctx.strokeStyle = PALETTE.teal;
+      ctx.lineWidth = 2.6;
+      for (let k = 0; k < 4; k++) {
+        const a = k * Math.PI / 2 + Math.PI / 4;
+        ctx.beginPath();
+        ctx.moveTo(Math.cos(a) * (r + 4), Math.sin(a) * (r + 4));
+        ctx.lineTo(Math.cos(a) * (r + 16), Math.sin(a) * (r + 16));
+        ctx.stroke();
+      }
+    }
+    ctx.restore();
+  }
+
+  drawStormFront(game) {
+    const { ctx, viewW, viewH } = this;
+    const edge = this.toScreen(game.stormFrontX(), game.cam.y, game.cam).x;
+    if (edge < -80) return;
+    const x = Math.min(edge, viewW + 80);
+    const gradient = ctx.createLinearGradient(Math.max(0, x - 260), 0, x, 0);
+    gradient.addColorStop(0, 'rgba(224,101,74,0.34)');
+    gradient.addColorStop(0.72, 'rgba(255,122,30,0.22)');
+    gradient.addColorStop(1, 'rgba(255,176,32,0.04)');
+    ctx.fillStyle = gradient;
+    ctx.fillRect(0, 0, Math.max(0, x), viewH);
+
+    // A torn, moving edge: deterministic from game time, so screenshots
+    // stay byte-identical while the front still reads as weather.
+    ctx.strokeStyle = 'rgba(255,176,32,0.82)';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    for (let y = -20; y <= viewH + 20; y += 24) {
+      const xx = x + Math.sin(y * 0.035 + game.time * 2.2) * 13 + Math.sin(y * 0.011 - game.time) * 8;
+      if (y === -20) ctx.moveTo(xx, y);
+      else ctx.lineTo(xx, y);
+    }
+    ctx.stroke();
+
+    ctx.strokeStyle = 'rgba(255,210,138,0.28)';
+    ctx.lineWidth = 2;
+    for (let i = 0; i < 18; i++) {
+      const y = ((i * 83 + game.time * 95) % (viewH + 80)) - 40;
+      const sx = x - 24 - (i % 5) * 34;
+      ctx.beginPath();
+      ctx.moveTo(sx, y);
+      ctx.lineTo(sx + 54, y - 13);
+      ctx.stroke();
+    }
+
+    // East-pointing chevrons make the front's direction of travel
+    // readable in a still frame, not only while it moves.
+    ctx.strokeStyle = 'rgba(255,210,138,0.55)';
+    ctx.lineWidth = 3;
+    for (let y = 70; y < viewH; y += 120) {
+      const cx = x - 42;
+      if (cx < 24) continue;
+      ctx.beginPath();
+      ctx.moveTo(cx - 12, y - 16);
+      ctx.lineTo(cx + 8, y);
+      ctx.lineTo(cx - 12, y + 16);
+      ctx.stroke();
+    }
+
+    if (edge > 70 && edge < viewW - 40) {
+      ctx.save();
+      ctx.translate(edge - 18, viewH / 2);
+      ctx.rotate(-Math.PI / 2);
+      ctx.font = '700 15px ui-monospace, monospace';
+      ctx.textAlign = 'center';
+      ctx.fillStyle = 'rgba(255,210,138,0.92)';
+      ctx.fillText('STORM FRONT', 0, 0);
+      ctx.restore();
+    }
+  }
+
+  drawRoute(game) {
+    const target = game.routeTarget();
+    if (!target || game.state !== 'playing') return;
+    const { ctx } = this;
+    const from = this.toScreen(game.ship.x, game.ship.y, game.cam);
+    const to = this.toScreen(target.x, target.y, game.cam);
+    ctx.save();
+    const color = target.cache ? '255,176,32' : '94,234,212';
+    // Dark underlay first, so the route survives bright nebula and
+    // contact-sheet downscaling; then a bright dashed line whose
+    // offset is a pure function of game time (deterministic shots).
+    ctx.strokeStyle = 'rgba(10,14,26,0.72)';
+    ctx.lineWidth = 5;
+    ctx.setLineDash([7, 7]);
+    ctx.lineDashOffset = -(game.time * 26) % 14;
+    ctx.beginPath();
+    ctx.moveTo(from.x, from.y);
+    ctx.lineTo(to.x, to.y);
+    ctx.stroke();
+    ctx.strokeStyle = `rgba(${color},0.95)`;
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.moveTo(from.x, from.y);
+    ctx.lineTo(to.x, to.y);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    // Arrowhead two-thirds along the leg: direction, not just a line.
+    const ang = Math.atan2(to.y - from.y, to.x - from.x);
+    const ax = from.x + (to.x - from.x) * 0.66;
+    const ay = from.y + (to.y - from.y) * 0.66;
+    ctx.fillStyle = `rgba(${color},0.95)`;
+    ctx.beginPath();
+    ctx.moveTo(ax + Math.cos(ang) * 11, ay + Math.sin(ang) * 11);
+    ctx.lineTo(ax + Math.cos(ang + 2.55) * 9, ay + Math.sin(ang + 2.55) * 9);
+    ctx.lineTo(ax + Math.cos(ang - 2.55) * 9, ay + Math.sin(ang - 2.55) * 9);
+    ctx.closePath();
+    ctx.fill();
+    // Destination marker: a ring for the small fuel cache, corner
+    // brackets for a site (a second full ring around a planet only
+    // reads as decoration).
+    ctx.strokeStyle = `rgba(${color},0.9)`;
+    ctx.lineWidth = 2.5;
+    if (target.cache) {
+      ctx.beginPath();
+      ctx.arc(to.x, to.y, 24, 0, TAU);
+      ctx.stroke();
+    } else {
+      const r = (target.radius || 40) + 16;
+      const L = 18;
+      ctx.beginPath();
+      for (const [sx, sy] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
+        ctx.moveTo(to.x + sx * r, to.y + sy * r - sy * L);
+        ctx.lineTo(to.x + sx * r, to.y + sy * r);
+        ctx.lineTo(to.x + sx * r - sx * L, to.y + sy * r);
+      }
+      ctx.stroke();
+    }
+    // Off-screen destination: clamp a labelled edge marker into the
+    // view so the route never just exits the frame. Shape + text,
+    // not colour alone; pure function of ship/target/camera, so
+    // screenshot presets stay deterministic.
+    const margin = 54;
+    if (to.x < margin || to.x > this.viewW - margin ||
+        to.y < margin || to.y > this.viewH - margin) {
+      const ex = Math.max(92, Math.min(this.viewW - 92, to.x));
+      const ey = Math.max(64, Math.min(this.viewH - 96, to.y));
+      const label = target.cache
+        ? `${target.name} +${HARVEST.cacheFuel} fuel`
+        : `${target.name} +${target.data} data`;
+      ctx.font = '700 13px ui-monospace, monospace';
+      const w = ctx.measureText(label).width + 34;
+      ctx.fillStyle = 'rgba(10,14,26,0.88)';
+      ctx.strokeStyle = `rgba(${color},0.95)`;
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.roundRect(ex - w / 2, ey - 15, w, 30, 8);
+      ctx.fill();
+      ctx.stroke();
+      // Chevron just outside the pill on the destination side, so
+      // it never strikes through the label text.
+      const cx = ex + Math.cos(ang) * (w / 2 + 6);
+      const cy = ey + Math.sin(ang) * 22;
+      ctx.fillStyle = `rgba(${color},0.98)`;
+      ctx.beginPath();
+      ctx.moveTo(cx + Math.cos(ang) * 8, cy + Math.sin(ang) * 8);
+      ctx.lineTo(cx + Math.cos(ang + 2.55) * 7, cy + Math.sin(ang + 2.55) * 7);
+      ctx.lineTo(cx + Math.cos(ang - 2.55) * 7, cy + Math.sin(ang - 2.55) * 7);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = '#E8EDF7';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(label, ex, ey + 0.5);
+    }
+    ctx.restore();
   }
 
   drawMinimap(game) {
@@ -715,6 +1070,41 @@ export class Renderer {
     mctx.strokeStyle = PALETTE.panelEdge;
     mctx.lineWidth = 1;
     mctx.strokeRect(ox, oy, WORLD.w * scale, WORLD.h * scale);
+
+    const stormX = Math.max(ox, Math.min(ox + WORLD.w * scale, px(game.stormFrontX())));
+    mctx.fillStyle = 'rgba(224,101,74,0.34)';
+    mctx.fillRect(ox, oy, Math.max(0, stormX - ox), WORLD.h * scale);
+    mctx.strokeStyle = 'rgba(255,176,32,0.9)';
+    mctx.beginPath();
+    mctx.moveTo(stormX, oy);
+    mctx.lineTo(stormX, oy + WORLD.h * scale);
+    mctx.stroke();
+
+    // The journey so far: charted sites joined in survey order, so
+    // the minimap shows a route taken, not only dots collected.
+    const chartedSites = game.world.sites.filter((site) => site.charted);
+    if (chartedSites.length > 1) {
+      mctx.strokeStyle = 'rgba(94,234,212,0.45)';
+      mctx.lineWidth = 1.5;
+      mctx.beginPath();
+      chartedSites.forEach((site, i) => {
+        if (i === 0) mctx.moveTo(px(site.x), py(site.y));
+        else mctx.lineTo(px(site.x), py(site.y));
+      });
+      mctx.stroke();
+    }
+
+    const route = game.routeTarget();
+    if (route && game.state === 'playing') {
+      mctx.strokeStyle = route.cache ? 'rgba(255,176,32,0.85)' : 'rgba(94,234,212,0.75)';
+      mctx.lineWidth = 2;
+      mctx.setLineDash([4, 3]);
+      mctx.beginPath();
+      mctx.moveTo(px(game.ship.x), py(game.ship.y));
+      mctx.lineTo(px(route.x), py(route.y));
+      mctx.stroke();
+      mctx.setLineDash([]);
+    }
 
     // The Shatter as a faint dotted band.
     mctx.fillStyle = 'rgba(143,160,184,0.35)';

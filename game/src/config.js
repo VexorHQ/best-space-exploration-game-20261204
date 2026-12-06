@@ -42,6 +42,19 @@ export const DRIFT_LOSE_SECONDS = 5; // fuel 0 + near-still this long = lost
 export const DRIFT_SPEED = 15; // px/s counts as near-still
 export const ALARM_AT = 60; // seconds left when the storm alarm sounds
 
+// The storm is a front, not only a clock. It crosses the sector from west
+// to east over the same three minutes, so lingering over an early site is
+// a route decision: the front reaches the start at about 0:37, the Giant
+// at about 2:04, and the Beacon just before the timer ends. Flying inside
+// it damages the hull and pushes the ship east, out of the worst of it.
+export const STORM = {
+  startX: -300,
+  endX: WORLD.w,
+  hullDrain: 6, // hull per second while behind the front
+  pushAccel: 55, // px/s^2 eastward while behind the front
+  warningGap: 520, // px ahead of the front where the objective warns
+};
+
 // The seven sites, in the order a sensible route visits them. Distance from
 // the start grows down the list, and so does the data each one is worth.
 export const SITES = [
