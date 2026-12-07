@@ -35,20 +35,42 @@ export function updateShip(ship, controls, dt, rng) {
     ship.vx += Math.cos(ship.angle) * SHIP.thrustAccel * dt;
     ship.vy += Math.sin(ship.angle) * SHIP.thrustAccel * dt;
     events.burned = SHIP.thrustFuel * dt;
-    // Engine trail: three particles per step, sprayed behind the nozzle.
-    // R4: denser than the old two, so a burn reads as a burn at contact
-    // sheet scale; the burn rate and physics are unchanged.
-    for (let i = 0; i < 3; i++) {
-      const back = ship.angle + Math.PI + (rng() - 0.5) * 0.5;
-      const spread = 12 + rng() * 8;
-      ship.trail.push({
-        x: ship.x + Math.cos(back) * spread,
-        y: ship.y + Math.sin(back) * spread,
-        vx: -ship.vx * 0.1 + (rng() - 0.5) * 20,
-        vy: -ship.vy * 0.1 + (rng() - 0.5) * 20,
-        life: 0.5 + rng() * 0.3,
-        maxLife: 0.8,
-      });
+    // Engine trail: mirrored PAIRS from the two pod nozzles, so the
+    // exhaust reads as two symmetric streams, not one lopsided blob.
+    // Iteration 8 (Junes, 7 Des: "api pesawatnya ga simetris"): the old
+    // code sprayed 3 particles from the ship CENTRE with an independent
+    // random angle/spread/velocity each, so the whole plume landed on
+    // one side whenever the ship turned. Now each pair draws ONE set of
+    // random values and mirrors it across the ship's axis: same
+    // back-distance, same life, same along-track jitter, and the
+    // perpendicular jitter with flipped sign, emitted from the nozzle
+    // mouths (local x -22, y +/-9 — the same coords as the twin flames
+    // in render.js). The rng call order per step is fixed, so the
+    // seeded stream — and the byte-identical screenshots — survive.
+    // Burn rate and physics are unchanged; 2 pairs/step (4 particles)
+    // replaces 3 singles, near-identical density.
+    const ux = Math.cos(ship.angle);
+    const uy = Math.sin(ship.angle);
+    const vxPerp = -uy;
+    const vyPerp = ux;
+    for (let i = 0; i < 2; i++) {
+      const back = rng() * 8; // drift behind the nozzle mouth
+      const perpJit = (rng() - 0.5) * 6; // sideways scatter, mirrored
+      const alongJit = (rng() - 0.5) * 10; // along-track scatter, shared
+      const perpVel = (rng() - 0.5) * 20; // sideways drift, mirrored
+      const life = 0.5 + rng() * 0.3; // shared: both dots fade together
+      for (const s of [1, -1]) {
+        const ox = -22 - back;
+        const oy = s * 9 + s * perpJit;
+        ship.trail.push({
+          x: ship.x + ux * ox + vxPerp * oy,
+          y: ship.y + uy * ox + vyPerp * oy,
+          vx: -ship.vx * 0.1 - ux * alongJit + vxPerp * (s * perpVel),
+          vy: -ship.vy * 0.1 - uy * alongJit + vyPerp * (s * perpVel),
+          life,
+          maxLife: 0.8,
+        });
+      }
     }
   }
 

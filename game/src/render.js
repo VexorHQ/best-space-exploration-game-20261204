@@ -225,7 +225,7 @@ export class Renderer {
     const occluded = (p) =>
       (p.x < 280 && p.y < 195) || // top-left instruments
       (p.x > 1035 && p.y < 220) || // minimap + nav estimate
-      (p.x > 950 && p.y > 530); // ship's log (R4: 3 entries, 300 px wide)
+      (p.x > 930 && p.y > 480); // ship's log (R4: 3 entries, 300 px wide; iterasi 8: 320 px, 14 px text)
     // Iteration 7: the end card is opaque now (style.css), but a site
     // whose portrait sits behind it must still not be drawn — its
     // landmark ring/pillars would otherwise stick out past the card's
@@ -324,9 +324,25 @@ export class Renderer {
     // Asteroids of the Shatter. v3: pre-rendered shaded sprites (radial
     // light, craters, rim light), blitted rotated by the fixed build-time
     // angle — same silhouette, same position, same collision radius as v2.
+    // Iteration 8: two clean-frame rules. (a) In shot mode only, a rock
+    // whose sprite would be sliced by a viewport edge is not drawn —
+    // a half-rock at the frame edge reads as a cut object in the
+    // contact sheet (cover/refuel/scan all had one at the top edge, the
+    // end shot at the left edge). Gameplay is untouched: in real play
+    // rocks still drift in from the edges, as in any scrolling game.
+    // (b) On the win/lose screen, rocks are also kept out of the end
+    // card's neighbourhood, so no grey shard peeks out beside the card
+    // (end shot, left edge) — the card is a tableau, not the world.
+    const wonLost = game.state === 'won' || game.state === 'lost';
     for (const a of world.asteroids) {
       if (!inView(a.x, a.y, a.r + 10)) continue;
       const p = this.toScreen(a.x, a.y, cam);
+      // sprite is bigger than the collision radius (half-size r*1.35+8
+      // with pebble debris), so the margin uses the sprite size, not r.
+      const half = a.r * 1.35 + 8;
+      if (game.shotMode && (p.x < half + 2 || p.x > viewW - half - 2 ||
+          p.y < half + 2 || p.y > viewH - half - 2)) continue;
+      if (wonLost && (p.x < 70 || (p.x > 30 && p.x < 560 && p.y > 160 && p.y < 520))) continue;
       if (a.sprite) {
         const s = a.sprite.width;
         ctx.save();
@@ -531,10 +547,33 @@ export class Renderer {
     // Iteration 7: 12 -> 13 px bold name, 11 -> 12 px reward, pill
     // 0.78 -> 0.88 alpha — the reward line was the smallest canvas
     // text on the contact sheet.
-    for (const { site, x, y } of siteLabels) {
+    for (let { site, x, y } of siteLabels) {
       const sub = site.charted ? 'charted' : `+${site.data} data`;
       ctx.font = '700 13px system-ui, sans-serif';
       const w = Math.max(ctx.measureText(site.name).width, ctx.measureText(sub).width) + 18;
+      // Iteration 8: a label must never sit on the ship or her exhaust.
+      // Cover shot: the Ashen Giant pill sat with its left edge on the
+      // ship's nose, and the trail's bright tip touched it — the label
+      // is drawn last, so it wins the collision visually. If the pill
+      // rect overlaps the ship rect (sprite + margin) or the trail zone
+      // behind her, push the pill sideways, away from the ship, and
+      // clamp it on-screen. Also keep it out from under the DOM log
+      // panel (bottom right), which would swallow its right half.
+      // Pure function of ship/label positions: deterministic in shots,
+      // and valid in real play too.
+      const shipRect = { x0: sp.x - 48, x1: sp.x + 48, y0: sp.y - 38, y1: sp.y + 38 };
+      const trailCx = sp.x - Math.cos(ship.angle) * 55;
+      const trailCy = sp.y - Math.sin(ship.angle) * 55;
+      const trailRect = { x0: trailCx - 55, x1: trailCx + 55, y0: trailCy - 55, y1: trailCy + 55 };
+      const overlaps = (r) => x - w / 2 < r.x1 && x + w / 2 > r.x0 && y - 15 < r.y1 && y + 23 > r.y0;
+      if (overlaps(shipRect) || overlaps(trailRect)) {
+        const dir = x >= sp.x ? 1 : -1;
+        const push = dir > 0
+          ? Math.max(shipRect.x1, trailRect.x1) - (x - w / 2) + 10
+          : (x + w / 2) - Math.min(shipRect.x0, trailRect.x0) + 10;
+        x = Math.min(Math.max(x + dir * push, w / 2 + 8), viewW - w / 2 - 8);
+      }
+      if (x + w / 2 > 930 && y + 23 > 500) x = Math.min(x, 930 - w / 2);
       ctx.fillStyle = 'rgba(10,14,26,0.88)';
       ctx.beginPath();
       ctx.roundRect(x - w / 2, y - 15, w, 38, 6);

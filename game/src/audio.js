@@ -13,7 +13,19 @@ export class AudioEngine {
 
   ensure() {
     if (this.ctx) {
-      if (this.ctx.state === 'suspended') this.ctx.resume();
+      // Iteration 8: resume() on a suspended context returns a promise
+      // that only settles later — and closing the context (restart)
+      // rejects every pending one at once. Without a handler that was
+      // a burst of ~20 unhandled rejections on every R restart. So:
+      // (a) every resume() gets a .catch, (b) resume is retried at most
+      // once a second instead of every frame.
+      if (this.ctx.state === 'suspended') {
+        const now = performance.now();
+        if (now - (this._lastResumeTry || 0) > 1000) {
+          this._lastResumeTry = now;
+          this.ctx.resume().catch(() => { /* autoplay policy: stays suspended, fine */ });
+        }
+      }
       return;
     }
     const Ctx = window.AudioContext || window.webkitAudioContext;

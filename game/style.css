@@ -85,10 +85,15 @@ body {
 #minimap { border: 1px solid #2EB8A0; border-radius: 6px; display: block; background: rgba(10, 14, 26, 0.9); box-shadow: 0 4px 14px rgba(0, 0, 0, 0.45); }
 #nav-estimate { display: none; margin-top: 8px; font-size: 12px; color: #FFB020; text-align: left; }
 
-#hud-log { right: 14px; bottom: 14px; width: 300px; }
+#hud-log { right: 14px; bottom: 14px; width: 320px; }
 .log-panel { margin-bottom: 0; }
-.log-title { font-size: 12px; color: #B9C6D8; margin-bottom: 6px; font-weight: 600; }
-#log-list { font-size: 12.5px; line-height: 1.45; }
+/* Iteration 8: 12.5 -> 14 px, title 12 -> 13 px, panel 300 -> 320 px.
+   At contact-sheet size the log prose was the smallest readable text
+   in the frame (Junes, 7 Des: "teks log terlalu kecil"). Three entries
+   at 14 px still fit the bottom-right corner without touching the
+   objective pill (bottom centre) or the minimap above. */
+.log-title { font-size: 13px; color: #B9C6D8; margin-bottom: 6px; font-weight: 600; }
+#log-list { font-size: 14px; line-height: 1.5; }
 .log-entry { margin-top: 6px; display: flex; gap: 8px; }
 .log-entry:first-child { margin-top: 0; }
 .log-time {
@@ -115,7 +120,10 @@ body {
    "W" look clipped in the v2 scan shot. The W itself was never cut;
    an asteroid edge behind it faked the clip. */
 .hint {
-  font-size: 11.5px;
+  /* Iteration 8: 11.5 -> 12.5 px — the controls line was the smallest
+     text in the frame after the log; it wraps to three lines max and
+     the pill grows upward from the bottom edge. */
+  font-size: 12.5px;
   color: #A9B8CC;
   max-width: 320px;
   line-height: 1.5;

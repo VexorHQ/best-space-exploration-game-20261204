@@ -129,6 +129,12 @@ export class Game {
     this.titleEl.classList.remove('hidden');
     this.log.renderLog();
     if (this.shotMode) this.applyShot(this.shot);
+    // Iteration 8: restart means "fly again", not "back to title".
+    // The end screen promises "Press R to fly again", but the old code
+    // left the fresh game on the title screen, so R then needed Enter
+    // as well. A restart now starts the run at once (shot mode already
+    // sets state playing inside applyShot above).
+    else this.start();
   }
 
   // --- the frame loop ----------------------------------------------------
@@ -413,14 +419,26 @@ export class Game {
       this.harvesting = target;
       this.harvestTarget = target;
       this.fuel = clampFuel(this.fuel + rate * dt);
-      // Flecks stream from the site toward the ship.
+      // Flecks stream from the site toward the ship, in a narrow
+      // corridor — not a speckle across the whole planet face.
+      // Iteration 8: the old code spawned flecks uniformly in a disc of
+      // radius*0.8 around the site centre, so the refuel shot showed
+      // ~40 teal dots scattered over the Giant like confetti. Now each
+      // fleck starts on the site's near edge, on the line to the ship,
+      // with only +/-18 px of sideways jitter: a visible stream being
+      // drunk, not noise. Same count (3/step), same speed, same cap.
       const src = target === 'gas' ? gas : ice;
+      const dxs = this.ship.x - src.x;
+      const dys = this.ship.y - src.y;
+      const ds = Math.hypot(dxs, dys) || 1;
+      const ux = dxs / ds;
+      const uy = dys / ds;
       for (let i = 0; i < 3; i++) {
-        const a = this.rng() * Math.PI * 2;
-        const d = this.rng() * src.radius * 0.8;
+        const along = src.radius * (0.45 + this.rng() * 0.25);
+        const side = (this.rng() - 0.5) * 36;
         this.siphonFlecks.push({
-          x: src.x + Math.cos(a) * d,
-          y: src.y + Math.sin(a) * d,
+          x: src.x + ux * along - uy * side,
+          y: src.y + uy * along + ux * side,
           tx: this.ship.x,
           ty: this.ship.y,
         });
@@ -623,11 +641,17 @@ export class Game {
       logLine(125, byId('ashen').log);
       logLine(145, byId('pale').log);
       logLine(164, byId('beacon').log);
-      this.ship.x = 2440;
-      this.ship.y = 1500;
+      // Iteration 8: the ship no longer sits exactly on the beacon
+      // (2440,1500) — in the old end shot she merged with the beacon
+      // portrait and her lower half hid behind its label pill. She now
+      // parks 150 px east and 90 px north of it, nose pointing up-right
+      // into open sky, clear of the portrait ring, its label, the win
+      // card and the log panel.
+      this.ship.x = 2590;
+      this.ship.y = 1410;
       this.ship.vx = 0;
       this.ship.vy = 0;
-      this.ship.angle = 0.9;
+      this.ship.angle = -0.6;
       this.cam.x = this.ship.x;
       this.cam.y = this.ship.y;
       this._stepFixed(6);
