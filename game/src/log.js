@@ -42,7 +42,7 @@ export class ShipLog {
   }
 
   renderLog() {
-    const last = this.entries.slice(-4);
+    const last = this.entries.slice(-3);
     this.el.logList.innerHTML = last
       .map((e) => `<div class="log-entry"><span class="log-time">T+${fmtClock(e.t)}</span><span class="log-text">${e.text}</span></div>`)
       .join('');

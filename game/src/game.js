@@ -535,7 +535,7 @@ export class Game {
       this.cam.x = 1500;
       this.cam.y = 660;
     } else if (shot === 'scan') {
-      // Mid-scan at the Choir Stones: pulse expanding, banner up, 4 log entries.
+      // Mid-scan at the Choir Stones: pulse expanding, banner up, 3 log entries.
       // Storm clock at T-01:00 (119 s into the three-minute storm).
       this.elapsed = 119;
       this.timeLeft = TIMER_START - 119;

@@ -35,8 +35,10 @@ export function updateShip(ship, controls, dt, rng) {
     ship.vx += Math.cos(ship.angle) * SHIP.thrustAccel * dt;
     ship.vy += Math.sin(ship.angle) * SHIP.thrustAccel * dt;
     events.burned = SHIP.thrustFuel * dt;
-    // Engine trail: two particles per step, sprayed behind the nozzle.
-    for (let i = 0; i < 2; i++) {
+    // Engine trail: three particles per step, sprayed behind the nozzle.
+    // R4: denser than the old two, so a burn reads as a burn at contact
+    // sheet scale; the burn rate and physics are unchanged.
+    for (let i = 0; i < 3; i++) {
       const back = ship.angle + Math.PI + (rng() - 0.5) * 0.5;
       const spread = 12 + rng() * 8;
       ship.trail.push({
