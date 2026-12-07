@@ -310,11 +310,27 @@ export class Renderer {
       ctx.arc(p.x, p.y, 20 + pulse * 3, 0, TAU);
       ctx.stroke();
       ctx.globalAlpha = 1;
-      ctx.fillStyle = PALETTE.amber;
+      // Iteration 9: the tank is a plate, not a flat amber slab — a
+      // warm vertical gradient, a top highlight and two rivets.
+      const tankGrad = ctx.createLinearGradient(0, p.y - 11, 0, p.y + 11);
+      tankGrad.addColorStop(0, '#FFC46B');
+      tankGrad.addColorStop(1, '#FF7A1E');
+      ctx.fillStyle = tankGrad;
       ctx.fillRect(p.x - 18, p.y - 11, 36, 22);
       ctx.strokeStyle = 'rgba(10,14,26,0.85)';
       ctx.lineWidth = 1.5;
       ctx.strokeRect(p.x - 18, p.y - 11, 36, 22);
+      ctx.strokeStyle = 'rgba(255,255,255,0.4)';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(p.x - 16, p.y - 9.5);
+      ctx.lineTo(p.x + 16, p.y - 9.5);
+      ctx.stroke();
+      ctx.fillStyle = 'rgba(10,14,26,0.5)';
+      ctx.beginPath();
+      ctx.arc(p.x - 14, p.y, 1.4, 0, TAU);
+      ctx.arc(p.x + 14, p.y, 1.4, 0, TAU);
+      ctx.fill();
       ctx.fillStyle = PALETTE.ink;
       ctx.font = 'bold 13px ui-monospace, monospace';
       ctx.textAlign = 'center';
@@ -574,10 +590,25 @@ export class Renderer {
         x = Math.min(Math.max(x + dir * push, w / 2 + 8), viewW - w / 2 - 8);
       }
       if (x + w / 2 > 930 && y + 23 > 500) x = Math.min(x, 930 - w / 2);
+      // Iteration 9: the pill is textured, not a flat dark slab — a
+      // faint accent border in the site's colour and a hairline top
+      // sheen, so it reads as a plate on the sky. Alpha stays low:
+      // the name and reward must still win.
+      const pillAccent = site.charted ? PALETTE.teal : SITE_ACCENT[site.kind];
       ctx.fillStyle = 'rgba(10,14,26,0.88)';
       ctx.beginPath();
       ctx.roundRect(x - w / 2, y - 15, w, 38, 6);
       ctx.fill();
+      ctx.strokeStyle = pillAccent;
+      ctx.globalAlpha = 0.22;
+      ctx.lineWidth = 1;
+      ctx.stroke();
+      ctx.globalAlpha = 1;
+      ctx.strokeStyle = 'rgba(232,237,247,0.14)';
+      ctx.beginPath();
+      ctx.moveTo(x - w / 2 + 7, y - 14);
+      ctx.lineTo(x + w / 2 - 7, y - 14);
+      ctx.stroke();
       ctx.textAlign = 'center';
       ctx.fillStyle = site.charted ? PALETTE.teal : SITE_ACCENT[site.kind];
       ctx.fillText(site.name, x, y);
@@ -744,6 +775,30 @@ export class Renderer {
     gradient.addColorStop(1, 'rgba(255,176,32,0.04)');
     ctx.fillStyle = gradient;
     ctx.fillRect(0, 0, Math.max(0, x), viewH);
+
+    // Iteration 9: mottling inside the wash — soft dark-rust clouds
+    // and bright ember flecks at fixed offsets from the edge, so the
+    // storm has weather inside it instead of one smooth gradient.
+    // Pure functions of the edge position and viewport height, so
+    // screenshots stay byte-identical.
+    for (let i = 0; i < 6; i++) {
+      const bx = x - 40 - (i % 4) * 60;
+      const by = viewH * ((i * 0.618034) % 1);
+      const br = 46 + (i % 3) * 22;
+      if (bx < -br) continue;
+      const blob = ctx.createRadialGradient(bx, by, 0, bx, by, br);
+      blob.addColorStop(0, 'rgba(120,45,32,0.10)');
+      blob.addColorStop(1, 'rgba(120,45,32,0)');
+      ctx.fillStyle = blob;
+      ctx.fillRect(bx - br, by - br, br * 2, br * 2);
+    }
+    for (let i = 0; i < 12; i++) {
+      const fx = x - 20 - ((i * 53) % 200);
+      const fy = (i * 173 + 30) % viewH;
+      if (fx < 0) continue;
+      ctx.fillStyle = `rgba(255,210,138,${0.22 + (i % 3) * 0.08})`;
+      ctx.fillRect(fx, fy, 1.6, 1.6);
+    }
 
     // A torn, moving edge: deterministic from game time, so screenshots
     // stay byte-identical while the front still reads as weather.

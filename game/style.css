@@ -24,7 +24,15 @@ body {
 .hud { position: absolute; z-index: 5; pointer-events: none; }
 
 .panel {
-  background: rgba(16, 24, 39, 1);
+  /* Iteration 9: the panel face is textured, not a flat slab — a
+     vertical sheen (lighter top, darker foot) under hairline
+     scanlines, in the same #101827 family, so the instrument
+     colours and text contrast are unchanged. Pure CSS gradients:
+     deterministic by construction, zero per-frame cost. */
+  background:
+    repeating-linear-gradient(0deg, rgba(232, 237, 247, 0.022) 0 1px, transparent 1px 3px),
+    linear-gradient(180deg, rgba(255, 255, 255, 0.035), rgba(255, 255, 255, 0) 18%, rgba(0, 0, 0, 0.14) 100%),
+    linear-gradient(180deg, #141F33 0%, #101827 55%, #0D1524 100%);
   /* v6: the top edge is bright teal now — the NMS cyan accent on the
      key panel edge, against the same firm side border as v5. */
   border: 1px solid #38587F;
@@ -57,7 +65,11 @@ body {
 
 .bar {
   height: 8px;
-  background: #0A0E1A;
+  /* Iteration 9: the track carries a tick texture (fine vertical
+     ticks), so the empty part of a bar is a gauge, not a flat hole. */
+  background:
+    repeating-linear-gradient(90deg, rgba(232, 237, 247, 0.05) 0 2px, transparent 2px 7px),
+    #0A0E1A;
   border: 1px solid #24344D;
   border-radius: 4px;
   margin-top: 5px;
@@ -127,7 +139,11 @@ body {
   color: #A9B8CC;
   max-width: 320px;
   line-height: 1.5;
-  background: rgba(10, 14, 26, 0.78);
+  /* Iteration 9: same panel-face treatment as .panel (sheen +
+     scanlines), at the hint pill's own translucency. */
+  background:
+    repeating-linear-gradient(0deg, rgba(232, 237, 247, 0.022) 0 1px, transparent 1px 3px),
+    linear-gradient(180deg, rgba(20, 31, 51, 0.85), rgba(10, 14, 26, 0.85));
   border: 1px solid rgba(36, 52, 77, 0.9);
   border-radius: 6px;
   padding: 6px 10px;
@@ -195,7 +211,12 @@ body {
   /* Iteration 7: fully opaque. The old rgba(16,24,39,0.92) let canvas
      site labels ghost through the win card ("Choir Stones" peeking out
      in the end shot). An end card must hide the world behind it. */
-  background: #101827;
+  /* Iteration 9: same face texture as .panel (sheen + scanlines),
+     on the card's slightly larger scale. */
+  background:
+    repeating-linear-gradient(0deg, rgba(232, 237, 247, 0.022) 0 1px, transparent 1px 3px),
+    linear-gradient(180deg, rgba(255, 255, 255, 0.035), rgba(255, 255, 255, 0) 18%, rgba(0, 0, 0, 0.14) 100%),
+    linear-gradient(180deg, #16223A 0%, #101827 60%, #0C1322 100%);
   border: 1px solid #24344D;
   border-top: 2px solid #2E4A6B;
   border-radius: 10px;
