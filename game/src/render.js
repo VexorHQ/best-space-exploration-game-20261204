@@ -226,12 +226,25 @@ export class Renderer {
       (p.x < 280 && p.y < 195) || // top-left instruments
       (p.x > 1035 && p.y < 220) || // minimap + nav estimate
       (p.x > 950 && p.y > 530); // ship's log (R4: 3 entries, 300 px wide)
+    // Iteration 7: the end card is opaque now (style.css), but a site
+    // whose portrait sits behind it must still not be drawn — its
+    // landmark ring/pillars would otherwise stick out past the card's
+    // edges, and its label sat exactly where the old 0.92-alpha card
+    // let "Choir Stones" ghost through in the end shot. The card is
+    // DOM-fixed (margin-left 56, max-width 470, vertically centred),
+    // so the rect is screen-space and valid in real play too, not
+    // only in the end preset. Generous on all sides: a label sits
+    // ~radius+26 below its portrait centre, so the rect covers the
+    // label as well as the portrait.
+    const inEndCard = (x, y) =>
+      (game.state === 'won' || game.state === 'lost') &&
+      x > 40 && x < 540 && y > 180 && y < 500;
     const siteLabels = [];
     for (const site of world.sites) {
       if (!site.revealed && !site.charted) continue;
       if (!inView(site.x, site.y, site.radius + 90)) continue;
       const p = this.toScreen(site.x, site.y, cam);
-      if (occluded(p)) continue;
+      if (occluded(p) || inEndCard(p.x, p.y)) continue;
       // v6: the site breathes — its own accent glow behind the portrait,
       // pulsing slowly on game time (a pure function of time, so shot
       // mode stays byte-identical). Uncharted sites only; charted ones
@@ -259,9 +272,10 @@ export class Renderer {
       ctx.globalAlpha = 1;
       // Name label under the site, in the site's own colour, on a
       // dark pill so the ship, route line or nebula cannot swallow
-      // it. Skipped when the label itself would fall off-frame.
+      // it. Skipped when the label itself would fall off-frame — or
+      // fall behind the end card (portrait clear, label not).
       const labelY = p.y + site.radius + 26;
-      if (labelY > 24 && labelY < viewH - 30 && p.x > 50 && p.x < viewW - 50) {
+      if (labelY > 24 && labelY < viewH - 30 && p.x > 50 && p.x < viewW - 50 && !inEndCard(p.x, labelY)) {
         siteLabels.push({ site, x: p.x, y: labelY });
       }
     }
@@ -297,11 +311,14 @@ export class Renderer {
       ctx.stroke();
       ctx.globalAlpha = 1;
       ctx.fillStyle = PALETTE.amber;
-      ctx.fillRect(p.x - 13, p.y - 8, 26, 16);
+      ctx.fillRect(p.x - 18, p.y - 11, 36, 22);
+      ctx.strokeStyle = 'rgba(10,14,26,0.85)';
+      ctx.lineWidth = 1.5;
+      ctx.strokeRect(p.x - 18, p.y - 11, 36, 22);
       ctx.fillStyle = PALETTE.ink;
-      ctx.font = 'bold 11px ui-monospace, monospace';
+      ctx.font = 'bold 13px ui-monospace, monospace';
       ctx.textAlign = 'center';
-      ctx.fillText(`+${HARVEST.cacheFuel}`, p.x, p.y + 4);
+      ctx.fillText(`+${HARVEST.cacheFuel}`, p.x, p.y + 5);
     }
 
     // Asteroids of the Shatter. v3: pre-rendered shaded sprites (radial
@@ -511,19 +528,22 @@ export class Renderer {
 
     // Site labels last, above ship and route, so a name/reward is
     // never swallowed by the hero sprite in a still frame.
+    // Iteration 7: 12 -> 13 px bold name, 11 -> 12 px reward, pill
+    // 0.78 -> 0.88 alpha — the reward line was the smallest canvas
+    // text on the contact sheet.
     for (const { site, x, y } of siteLabels) {
       const sub = site.charted ? 'charted' : `+${site.data} data`;
-      ctx.font = '12px system-ui, sans-serif';
-      const w = Math.max(ctx.measureText(site.name).width, ctx.measureText(sub).width) + 16;
-      ctx.fillStyle = 'rgba(10,14,26,0.78)';
+      ctx.font = '700 13px system-ui, sans-serif';
+      const w = Math.max(ctx.measureText(site.name).width, ctx.measureText(sub).width) + 18;
+      ctx.fillStyle = 'rgba(10,14,26,0.88)';
       ctx.beginPath();
-      ctx.roundRect(x - w / 2, y - 14, w, 36, 6);
+      ctx.roundRect(x - w / 2, y - 15, w, 38, 6);
       ctx.fill();
       ctx.textAlign = 'center';
       ctx.fillStyle = site.charted ? PALETTE.teal : SITE_ACCENT[site.kind];
       ctx.fillText(site.name, x, y);
-      ctx.font = '11px system-ui, sans-serif';
-      ctx.fillText(sub, x, y + 16);
+      ctx.font = '12px system-ui, sans-serif';
+      ctx.fillText(sub, x, y + 17);
     }
 
     // Screen shake after a collision: applied by translating the whole
@@ -677,7 +697,10 @@ export class Renderer {
     if (edge < -80) return;
     const x = Math.min(edge, viewW + 80);
     const gradient = ctx.createLinearGradient(Math.max(0, x - 260), 0, x, 0);
-    gradient.addColorStop(0, 'rgba(224,101,74,0.34)');
+    // Iteration 7: first stop 0.34 -> 0.40 — the rust wash is the
+    // entry's signature colour, it should read even at contact-sheet
+    // size, in the world and on the minimap alike.
+    gradient.addColorStop(0, 'rgba(224,101,74,0.40)');
     gradient.addColorStop(0.72, 'rgba(255,122,30,0.22)');
     gradient.addColorStop(1, 'rgba(255,176,32,0.04)');
     ctx.fillStyle = gradient;
@@ -724,10 +747,22 @@ export class Renderer {
       ctx.save();
       ctx.translate(edge - 18, viewH / 2);
       ctx.rotate(-Math.PI / 2);
-      ctx.font = '700 15px ui-monospace, monospace';
+      ctx.font = '700 16px ui-monospace, monospace';
       ctx.textAlign = 'center';
-      ctx.fillStyle = 'rgba(255,210,138,0.92)';
-      ctx.fillText('STORM FRONT', 0, 0);
+      // Iteration 7: a dark pill behind the rotated label — bare text
+      // on the storm gradient washed out at contact-sheet size, and
+      // shape + text (not colour alone) is what makes the front read
+      // as a named weather system in a still frame.
+      const tw = ctx.measureText('STORM FRONT').width;
+      ctx.fillStyle = 'rgba(10,14,26,0.88)';
+      ctx.strokeStyle = 'rgba(255,176,32,0.55)';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.roundRect(-tw / 2 - 12, -15, tw + 24, 30, 8);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = 'rgba(255,210,138,0.95)';
+      ctx.fillText('STORM FRONT', 0, 6);
       ctx.restore();
     }
   }

@@ -27,9 +27,13 @@ export function drawMinimap(renderer, game) {
   mctx.strokeRect(ox, oy, WORLD.w * scale, WORLD.h * scale);
 
   const stormX = Math.max(ox, Math.min(ox + WORLD.w * scale, px(game.stormFrontX())));
-  mctx.fillStyle = 'rgba(224,101,74,0.34)';
+  // Iteration 7: rust 0.34 -> 0.40 and a 2 px amber edge — the storm
+  // must read on the minimap at contact-sheet size, matching the
+  // stronger world wash in render.js.
+  mctx.fillStyle = 'rgba(224,101,74,0.40)';
   mctx.fillRect(ox, oy, Math.max(0, stormX - ox), WORLD.h * scale);
   mctx.strokeStyle = 'rgba(255,176,32,0.9)';
+  mctx.lineWidth = 2;
   mctx.beginPath();
   mctx.moveTo(stormX, oy);
   mctx.lineTo(stormX, oy + WORLD.h * scale);
@@ -39,8 +43,8 @@ export function drawMinimap(renderer, game) {
   // the minimap shows a route taken, not only dots collected.
   const chartedSites = game.world.sites.filter((site) => site.charted);
   if (chartedSites.length > 1) {
-    mctx.strokeStyle = 'rgba(94,234,212,0.45)';
-    mctx.lineWidth = 1.5;
+    mctx.strokeStyle = 'rgba(94,234,212,0.6)';
+    mctx.lineWidth = 2;
     mctx.beginPath();
     chartedSites.forEach((site, i) => {
       if (i === 0) mctx.moveTo(px(site.x), py(site.y));
@@ -81,7 +85,9 @@ export function drawMinimap(renderer, game) {
     }
     mctx.fillStyle = site.charted ? PALETTE.teal : SITE_ACCENT[site.kind];
     mctx.beginPath();
-    mctx.arc(px(site.x), py(site.y), site.charted ? 4.5 : 3.5, 0, TAU);
+    // Iteration 7: dots 4.5/3.5 -> 5/4 px — destinations must survive
+    // the contact sheet's small bottom frames.
+    mctx.arc(px(site.x), py(site.y), site.charted ? 5 : 4, 0, TAU);
     mctx.fill();
   }
 
